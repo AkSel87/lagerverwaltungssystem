@@ -1,0 +1,2 @@
+# lagerverwaltungssystem
+Python-basiertes Lagerverwaltungssystem
