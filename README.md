@@ -128,4 +128,4 @@ git commit -m "Initial Commit: BlackBox Storage v4.1 (commented)"
 - Lizenz: MIT (oder anpassen, falls gewünscht)
 - Pull Requests & Issues willkommen.
 
-> Made with ❤️ for Sekko's Makerspace.
+> Made with ❤️ for Kage Makerspace.
