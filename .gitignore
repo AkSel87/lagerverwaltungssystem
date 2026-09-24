@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+storage.db
+storage.db-shm
+storage.db-wal
+dashboard.html
+export_items.csv
+import_items.csv

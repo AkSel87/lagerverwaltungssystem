@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 BLACKBOX STORAGE v4 — Sekko
-BOX-Layout (BOX 1–4), vollständiges Inventar, Retro-Dashboard,
+BOX-Layout (BOX 1–4), Demo-Bestand, Retro-Dashboard,
 Erweitertes Terminal + Projekte/Baugruppen (ohne Werkzeuge)
 
 Neu in v4
@@ -19,15 +19,18 @@ Neu in v4
 import os, sqlite3, webbrowser, datetime as dt, csv
 from pathlib import Path
 
-DB_FILE   = os.environ.get("BBS_DB", "storage.db")
-DASHBOARD = os.environ.get("BBS_DASH", "dashboard.html")
+ROOT_DIR = Path(__file__).resolve().parent
+DB_FILE = Path(os.environ.get("BBS_DB", ROOT_DIR / "storage.db"))
+DASHBOARD = Path(os.environ.get("BBS_DASH", ROOT_DIR / "dashboard.html"))
 
 # -------------------- Helpers --------------------
 def now_iso():
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 def get_conn():
+    Path(DB_FILE).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_FILE)
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -39,12 +42,12 @@ CREATE TABLE IF NOT EXISTS items(
   category TEXT,
   location TEXT,
   box TEXT,
-  qty INTEGER NOT NULL DEFAULT 1,
+  qty INTEGER NOT NULL DEFAULT 1 CHECK(qty >= 0),
   unit TEXT,
   notes TEXT,
   uses TEXT,
   tags TEXT,
-  min_qty INTEGER NOT NULL DEFAULT 0,
+  min_qty INTEGER NOT NULL DEFAULT 0 CHECK(min_qty >= 0),
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_items_name ON items(name);
@@ -62,7 +65,7 @@ CREATE TABLE IF NOT EXISTS assembly_items(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   assembly_id INTEGER NOT NULL,
   item_id INTEGER NOT NULL,
-  qty INTEGER NOT NULL DEFAULT 1,
+  qty INTEGER NOT NULL DEFAULT 1 CHECK(qty > 0),
   FOREIGN KEY(assembly_id) REFERENCES assemblies(id) ON DELETE CASCADE,
   FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE
 );
@@ -75,59 +78,11 @@ def init_db():
     with conn: conn.executescript(SCHEMA)
     conn.close()
 
-# -------------------- Initial Items (aus Fotos) --------------------
+# -------------------- Generic demo items --------------------
 INITIAL_ITEMS = [
-    # BOX 1
-    ("Power Supply","Stromversorgung","BOX 1"),
-    ("ULN2003","Treiber-IC","BOX 1"),
-    ("ESP32 D1","Mikrocontroller","BOX 1"),
-    ("LED Dioden","LED","BOX 1"),
-    ("Distanz-Sensor","Sensor","BOX 1"),
-    ("D1 Mini","Mikrocontroller","BOX 1"),
-    ("Ampel LED","LED","BOX 1"),
-    ("RGB LED","LED","BOX 1"),
-    ("Bewegungs-Sensor","Sensor","BOX 1"),
-    ("Temp-Sensor","Sensor","BOX 1"),
-    ("Jumper Kabel","Kabel","BOX 1"),
-    ("Joystick","Eingabe","BOX 1"),
-    # BOX 2
-    ("ESP8266","Mikrocontroller","BOX 2"),
-    ("Widerstände 1M","Widerstand","BOX 2"),
-    ("Widerstände 1k–6k","Widerstand","BOX 2"),
-    ("LCD 2 Zeilen","Display","BOX 2"),
-    ("NPN Transistoren","Transistor","BOX 2"),
-    ("ELKOS (Elektrolyt-C)","Kondensator","BOX 2"),
-    ("LED (Allgemein)","LED","BOX 2"),
-    ("Servomotor","Aktoren","BOX 2"),
-    ("NRF24L01","Funk 2.4GHz","BOX 2"),
-    ("Widerstände 10R–200R","Widerstand","BOX 2"),
-    ("Widerstände 330R–270k","Widerstand","BOX 2"),
-    ("Widerstände 470R–680k","Widerstand","BOX 2"),
-    # BOX 3
-    ("Pico 2 + Adapter","Mikrocontroller","BOX 3"),
-    ("LED Display","Display","BOX 3"),
-    ("Jumper Kabel (2)","Kabel","BOX 3"),
-    ("UNO Datenlogger","Shield/Modul","BOX 3"),
-    ("SD Karte","Speicher","BOX 3"),
-    ("LCD 4 Zeilen","Display","BOX 3"),
-    ("D1 WiFi","Mikrocontroller","BOX 3"),
-    ("NFC Chip","RFID/NFC","BOX 3"),
-    ("NFC Set","RFID/NFC","BOX 3"),
-    ("ESP32 + Adapter","Mikrocontroller","BOX 3"),
-    ("UNO R3","Mikrocontroller","BOX 3"),
-    # BOX 4
-    ("Pin Header","Steckverbinder","BOX 4"),
-    ("Kondensator (gemischt)","Kondensator","BOX 4"),
-    ("Potentiometer","Einsteller","BOX 4"),
-    ("Jumper Set","Kabel","BOX 4"),
-    ("Kabel Set","Kabel","BOX 4"),
-    ("Breadboard Platten","Prototyping","BOX 4"),
-    ("Motor","Aktoren","BOX 4"),
-    ("Tastatur (Keypad)","Eingabe","BOX 4"),
-    ("Verpackung","Zubehör","BOX 4"),
-    ("Laderregler","Stromversorgung","BOX 4"),
-    ("Verbinder","Steckverbinder","BOX 4"),
-    ("USB-C Kabel","Kabel","BOX 4"),
+    ("LED rot", "Demo", "DEMO-BOX"),
+    ("Widerstand 220 Ohm", "Demo", "DEMO-BOX"),
+    ("Breadboard", "Demo", "DEMO-BOX"),
 ]
 
 def seed_initial_inventory():
@@ -181,12 +136,18 @@ def add_item():
     box = location
     try: qty = int(input("Menge (Standard=1): ").strip() or "1")
     except: qty = 1
+    if qty < 0:
+        print("Menge darf nicht negativ sein.")
+        return
     unit = input("Einheit (Standard=Stk): ").strip() or "Stk"
     notes = input("Notizen: ").strip()
     uses  = input("Uses/Projekt: ").strip()
     tags  = input("Tags (kommagetrennt): ").strip()
     try: min_qty = int(input("Mindestbestand (Standard=0): ").strip() or "0")
     except: min_qty = 0
+    if min_qty < 0:
+        print("Mindestbestand darf nicht negativ sein.")
+        return
     conn = get_conn()
     with conn:
         conn.execute("""INSERT INTO items(name,category,location,box,qty,unit,notes,uses,tags,min_qty,updated_at)
@@ -229,6 +190,10 @@ def edit_item():
         min_qty = input(f"Min [{r['min_qty']}]: ").strip()
         min_qty = int(min_qty) if min_qty != "" else r['min_qty']
     except: min_qty = r['min_qty']
+    if min_qty < 0:
+        print("Mindestbestand darf nicht negativ sein.")
+        conn.close()
+        return
     with conn:
         conn.execute("""UPDATE items
                         SET name=?, category=?, location=?, box=?, unit=?, notes=?, uses=?, tags=?, min_qty=?, updated_at=?
@@ -262,6 +227,9 @@ def delete_item():
 CSV_FIELDS = ["id","name","category","location","box","qty","unit","notes","uses","tags","min_qty","updated_at"]
 
 def export_items(path="export_items.csv"):
+    path = Path(path)
+    if not path.is_absolute():
+        path = ROOT_DIR / path
     conn = get_conn()
     rows = conn.execute(f"SELECT {', '.join(CSV_FIELDS)} FROM items ORDER BY id").fetchall()
     conn.close()
@@ -271,24 +239,83 @@ def export_items(path="export_items.csv"):
     print(f"✔ Exportiert nach {path}")
 
 def import_items(path="import_items.csv"):
+    """Import new CSV rows once; existing IDs and identical rows are skipped."""
+    path = Path(path)
+    if not path.is_absolute():
+        path = ROOT_DIR / path
     if not os.path.exists(path):
-        print(f"Datei nicht gefunden: {path}"); return
-    conn = get_conn(); cnt = 0
-    with open(path, newline="", encoding="utf-8") as f:
-        for i, row in enumerate(csv.DictReader(f)):
-            try:
-                with conn:
-                    conn.execute("""INSERT INTO items(name,category,location,box,qty,unit,notes,uses,tags,min_qty,updated_at)
-                                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                                 (row.get("name"),row.get("category"),row.get("location"),row.get("box"),
-                                  int(row.get("qty") or 1), row.get("unit"), row.get("notes"), row.get("uses"),
-                                  row.get("tags"), int(row.get("min_qty") or 0), row.get("updated_at") or now_iso()))
-                cnt += 1
-            except Exception as e:
-                print(f"Zeile {i+2} übersprungen: {e}")
-    conn.close(); print(f"✔ {cnt} Items importiert."); generate_dashboard(open_browser=False)
+        print(f"Datei nicht gefunden: {path}")
+        return
 
-# -------------------- Projekte / Baugruppen --------------------
+    columns = ["name", "category", "location", "box", "qty", "unit", "notes", "uses", "tags", "min_qty"]
+    conn = get_conn()
+    imported = 0
+    skipped = 0
+    try:
+        with open(path, newline="", encoding="utf-8") as file:
+            for line_number, row in enumerate(csv.DictReader(file), start=2):
+                try:
+                    name = (row.get("name") or "").strip()
+                    if not name:
+                        raise ValueError("Name fehlt")
+                    values = {
+                        "name": name,
+                        "category": (row.get("category") or "").strip(),
+                        "location": (row.get("location") or "").strip(),
+                        "box": (row.get("box") or "").strip(),
+                        "qty": int(row.get("qty") or 1),
+                        "unit": (row.get("unit") or "").strip(),
+                        "notes": (row.get("notes") or "").strip(),
+                        "uses": (row.get("uses") or "").strip(),
+                        "tags": (row.get("tags") or "").strip(),
+                        "min_qty": int(row.get("min_qty") or 0),
+                        "updated_at": (row.get("updated_at") or now_iso()).strip(),
+                    }
+                    if values["qty"] < 0 or values["min_qty"] < 0:
+                        raise ValueError("Menge und Mindestbestand dürfen nicht negativ sein")
+
+                    incoming_id = (row.get("id") or "").strip()
+                    if incoming_id and (not incoming_id.isdigit() or int(incoming_id) < 1):
+                        raise ValueError("ID muss leer oder eine positive Zahl sein")
+                    if incoming_id and conn.execute("SELECT 1 FROM items WHERE id=?", (int(incoming_id),)).fetchone():
+                        skipped += 1
+                        continue
+
+                    existing_rows = conn.execute(
+                        "SELECT " + ", ".join(columns) + " FROM items"
+                    ).fetchall()
+                    def normalized(value):
+                        return value.strip() if isinstance(value, str) else ("" if value is None else value)
+                    if any(all(normalized(existing[column]) == normalized(values[column]) for column in columns)
+                           for existing in existing_rows):
+                        skipped += 1
+                        continue
+
+                    placeholders = ", ".join("?" for _ in columns)
+                    names = ", ".join(columns)
+                    ordered_values = [values[column] for column in columns]
+                    if incoming_id:
+                        conn.execute(
+                            f"INSERT INTO items(id, {names}, updated_at) VALUES (?, {placeholders}, ?)",
+                            [int(incoming_id), *ordered_values, values["updated_at"]],
+                        )
+                    else:
+                        conn.execute(
+                            f"INSERT INTO items({names}, updated_at) VALUES ({placeholders}, ?)",
+                            [*ordered_values, values["updated_at"]],
+                        )
+                    conn.commit()
+                    imported += 1
+                except (ValueError, sqlite3.Error) as error:
+                    print(f"Zeile {line_number} übersprungen: {error}")
+                    skipped += 1
+    finally:
+        conn.close()
+
+    print(f"✔ {imported} Items importiert; {skipped} übersprungen.")
+    generate_dashboard(open_browser=False)
+
+
 def list_projects():
     conn = get_conn()
     rows = conn.execute("SELECT id,name,notes,updated_at FROM assemblies ORDER BY updated_at DESC, id DESC").fetchall()
@@ -350,6 +377,9 @@ def add_part_to_project():
         item_id= int(input("Teil-ID: ").strip())
         qty    = int(input("Menge (Standard=1): ").strip() or "1")
     except: print("Ungültige Eingabe."); return
+    if qty <= 0:
+        print("Menge muss größer als null sein.")
+        return
     conn = get_conn()
     with conn:
         curA = conn.execute("SELECT id FROM assemblies WHERE id=?", (asm_id,))
@@ -442,6 +472,7 @@ def generate_dashboard(open_browser=True):
     html.append("</table>")
 
     html.append("</div></body></html>")
+    Path(DASHBOARD).parent.mkdir(parents=True, exist_ok=True)
     Path(DASHBOARD).write_text("\n".join(html), encoding="utf-8")
     if open_browser:
         webbrowser.open(f"file://{Path(DASHBOARD).resolve()}")
